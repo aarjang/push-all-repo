@@ -317,6 +317,11 @@ func (r *runner) processOne(c model.Candidate) (res model.Result) {
 				res.Status, res.Reason = model.NotPushed, model.IdentityMissing
 				return
 			}
+			sum := model.Summarize(c.DirtyFiles)
+			if stop, out := r.guardDeletions(c, sum, res); stop {
+				return out
+			}
+			res.Deletions = sum.Deleted
 			if err := r.d.Git.AddAll(r.ctx, c.Path); err != nil {
 				return r.opErrResult(res, err)
 			}
@@ -394,6 +399,42 @@ func (r *runner) defaultMessage() string {
 		return r.opts.Message
 	}
 	return "chore: bulk push on " + r.d.Now().Format("2006-01-02 15:04")
+}
+
+// guardDeletions stops a commit that would remove a significant number of
+// tracked files until the user says so explicitly. `git add -A` stages
+// deletions as readily as edits, so a working tree that lost files by some
+// other accident would otherwise be published without anyone naming the
+// loss. The check runs per repository on every pass, which is what keeps an
+// earlier "apply to all" from carrying the waiver forward with the choice.
+func (r *runner) guardDeletions(c model.Candidate, sum model.ChangeSummary, res model.Result) (bool, model.Result) {
+	if sum.Deleted == 0 {
+		return false, res
+	}
+	if !sum.NeedsDeletionConfirm(r.d.Git.TrackedCount(r.ctx, c.Path)) {
+		return false, res
+	}
+	switch {
+	case r.opts.AllowDeletions:
+		// The user opted in for the whole run.
+		return false, res
+	case r.opts.Dirty.Choice() != model.DirtyUnset:
+		// --dirty was given, so no prompt is coming. Refuse rather than
+		// let a flag meant to avoid questions also delete the answer.
+		res.Status, res.Reason = model.NotPushed, model.DeletionsBlocked
+		res.SetDetail(fmt.Sprintf("%d deletions; pass --allow-deletions to commit them", sum.Deleted))
+		return true, res
+	}
+	ok, err := r.d.Prompter.ConfirmDeletions(c, sum)
+	if err != nil {
+		return true, r.errResult(res, err)
+	}
+	if !ok {
+		res.Status = model.SkippedByUser
+		res.SetDetail(fmt.Sprintf("declined to commit %d deletions", sum.Deleted))
+		return true, res
+	}
+	return false, res
 }
 
 func (r *runner) resolveDirty(c model.Candidate) (model.Decision, error) {

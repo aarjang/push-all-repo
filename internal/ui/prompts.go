@@ -25,6 +25,10 @@ type Prompter interface {
 	Review(cands []model.Candidate) ([]model.Candidate, error)
 	ConfirmStart(n int) (bool, error)
 	DirtyDecision(c model.Candidate, defaultMessage string) (model.Decision, error)
+	// ConfirmDeletions asks before committing a change that removes tracked
+	// files. It is asked per repository and is never covered by an earlier
+	// "apply to all" answer.
+	ConfirmDeletions(c model.Candidate, s model.ChangeSummary) (bool, error)
 	// CreateRepoOffer asks whether to create a GitHub repository. nameTaken is
 	// true when a previous attempt failed because the name already exists.
 	CreateRepoOffer(c model.Candidate, defaultName string, vis model.Visibility, nameTaken bool) (model.Decision, error)
@@ -129,15 +133,7 @@ func (p *HuhPrompter) ConfirmStart(n int) (bool, error) {
 // DirtyDecision implements Prompter (FR-007/FR-007a).
 func (p *HuhPrompter) DirtyDecision(c model.Candidate, defaultMessage string) (model.Decision, error) {
 	d := model.Decision{Kind: model.DecisionDirty}
-	files := c.DirtyFiles
-	const maxShow = 15
-	shown := files
-	more := ""
-	if len(files) > maxShow {
-		shown = files[:maxShow]
-		more = fmt.Sprintf("\n… and %d more", len(files)-maxShow)
-	}
-	desc := strings.Join(shown, "\n") + more
+	desc := describeChanges(c.DirtyFiles)
 	choice := model.PushOnly
 	err := p.runForm(
 		huh.NewNote().Title(fmt.Sprintf("%s has uncommitted changes", c.Name)).Description(desc),
@@ -222,4 +218,66 @@ func (p *HuhPrompter) SaveReport(defaultPath string) (string, bool, error) {
 	err := p.runForm(huh.NewConfirm().Title(fmt.Sprintf("Save this report to %s?", defaultPath)).
 		Affirmative("Yes, save").Negative("No").Value(&save))
 	return defaultPath, save, err
+}
+
+// maxShow bounds each list of files in a prompt. Deletions get their own
+// allowance so that a long tail of edits can never push them out of sight.
+const maxShow = 15
+
+// listFiles renders at most maxShow entries, noting how many were left out.
+func listFiles(files []string) string {
+	if len(files) <= maxShow {
+		return strings.Join(files, "\n")
+	}
+	return strings.Join(files[:maxShow], "\n") +
+		fmt.Sprintf("\n… and %d more", len(files)-maxShow)
+}
+
+// describeChanges renders a dirty working tree for a prompt: a count by kind
+// first, then the removed files as their own group, then everything else.
+// Deletions are listed separately because they are the only change a commit
+// can carry that destroys work, and the truncated mixed list the tool used
+// to show could hide them entirely behind a tail of edits.
+func describeChanges(lines []string) string {
+	s := model.Summarize(lines)
+	if s.Total == 0 {
+		return ""
+	}
+	out := s.Headline()
+	if s.Deleted > 0 {
+		out += "\n\nRemoved:\n" + listFiles(s.DeletedPaths)
+	}
+	var rest []string
+	for _, l := range lines {
+		if kind, _ := model.ClassifyStatusLine(l); kind != model.ChangeDeleted {
+			rest = append(rest, l)
+		}
+	}
+	if len(rest) > 0 {
+		if s.Deleted > 0 {
+			out += "\n\nOther changes:\n"
+		} else {
+			out += "\n\n"
+		}
+		out += listFiles(rest)
+	}
+	return out
+}
+
+// ConfirmDeletions implements Prompter. It defaults to No and is asked per
+// repository: an earlier "apply to all" carries the choice forward, never
+// the waiver of this check.
+func (p *HuhPrompter) ConfirmDeletions(c model.Candidate, s model.ChangeSummary) (bool, error) {
+	ok := false
+	title := fmt.Sprintf("%s: this commit would remove %s",
+		c.Name, plural(s.Deleted, "tracked file"))
+	err := p.runForm(
+		huh.NewNote().Title(title).Description(listFiles(s.DeletedPaths)),
+		huh.NewConfirm().Title("Commit these removals and push?").
+			Affirmative("Yes, remove them").Negative("No, skip this repository").Value(&ok),
+	)
+	if err != nil {
+		return false, err
+	}
+	return ok, nil
 }

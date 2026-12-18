@@ -20,6 +20,7 @@ type fakeGit struct {
 	cancelOn string
 	cancel   context.CancelFunc
 	inspects []string
+	tracked  int
 }
 
 func (f *fakeGit) Inspect(_ context.Context, path string) (model.Candidate, error) {
@@ -35,6 +36,7 @@ func (f *fakeGit) Inspect(_ context.Context, path string) (model.Candidate, erro
 }
 
 func (f *fakeGit) AddAll(context.Context, string) error                       { return nil }
+func (f *fakeGit) TrackedCount(context.Context, string) int                   { return f.tracked }
 func (f *fakeGit) Commit(context.Context, string, string) error               { return nil }
 func (f *fakeGit) Push(context.Context, model.Candidate, time.Duration) error { return nil }
 

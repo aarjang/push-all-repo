@@ -8,24 +8,27 @@ type ScriptedPrompter struct {
 	ModeAnswer  model.Mode
 	PathAnswers []string
 	// ReviewFn, when set, decides what to keep; nil keeps everything.
-	ReviewFn      func([]model.Candidate) []model.Candidate
-	Confirm       bool
-	Dirty         []model.Decision
-	Create        []model.Decision
-	SavePath      string
-	Save          bool
-	ReviewCalls   int
-	ConfirmCalls  int
-	DirtyCalls    int
-	CreateCalls   int
-	SaveCalls     int
-	CreateOffered []string // defaultName per CreateRepoOffer call
-	NameTaken     []bool
+	ReviewFn func([]model.Candidate) []model.Candidate
+	Confirm  bool
+	// AllowDeletions is the answer ConfirmDeletions gives.
+	AllowDeletions bool
+	Dirty          []model.Decision
+	Create         []model.Decision
+	SavePath       string
+	Save           bool
+	ReviewCalls    int
+	ConfirmCalls   int
+	DirtyCalls     int
+	DeletionCalls  int
+	CreateCalls    int
+	SaveCalls      int
+	CreateOffered  []string // defaultName per CreateRepoOffer call
+	NameTaken      []bool
 }
 
 // NewScripted returns a prompter that confirms everything and keeps all.
 func NewScripted() *ScriptedPrompter {
-	return &ScriptedPrompter{Confirm: true}
+	return &ScriptedPrompter{Confirm: true, AllowDeletions: true}
 }
 
 func (s *ScriptedPrompter) Mode() (model.Mode, error) { return s.ModeAnswer, nil }
@@ -75,6 +78,11 @@ func (s *ScriptedPrompter) DirtyDecision(_ model.Candidate, defaultMessage strin
 		d.CommitMessage = defaultMessage
 	}
 	return d, nil
+}
+
+func (s *ScriptedPrompter) ConfirmDeletions(model.Candidate, model.ChangeSummary) (bool, error) {
+	s.DeletionCalls++
+	return s.AllowDeletions, nil
 }
 
 func (s *ScriptedPrompter) CreateRepoOffer(_ model.Candidate, defaultName string, vis model.Visibility, nameTaken bool) (model.Decision, error) {

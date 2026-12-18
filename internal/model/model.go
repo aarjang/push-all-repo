@@ -138,6 +138,8 @@ type Result struct {
 	Detail        string
 	Committed     bool
 	CommitMessage string
+	// Deletions is how many tracked files the tool's own commit removed.
+	Deletions int
 	// CreatedRemote is the URL of a GitHub repository the tool created.
 	CreatedRemote     string
 	CreatedVisibility Visibility
@@ -197,6 +199,9 @@ type Options struct {
 	CreateRepo CreateRepoPolicy
 	Visibility Visibility
 	NoReview   bool
+	// AllowDeletions lets --dirty commit record removals of tracked files
+	// that would otherwise need a confirmation.
+	AllowDeletions bool
 	// ReportPath: "" → prompt, "-" → never save, else save there.
 	ReportPath string
 	Timeout    time.Duration

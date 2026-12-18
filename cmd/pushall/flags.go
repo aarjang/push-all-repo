@@ -25,6 +25,7 @@ Flags:
   --dirty ask|commit|push-only|skip
                                  what to do with uncommitted changes (default ask)
   --message TEXT                 commit message for --dirty commit
+  --allow-deletions              let --dirty commit record removals of tracked files
   --create-repo ask|yes|no       offer to create a GitHub repo when no remote (default ask)
   --visibility private|public    visibility for created repos (default private)
   --no-review                    skip the review/exclude step
@@ -55,6 +56,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (opts model.Options, co
 	fs.StringVar(&createRepo, "create-repo", string(model.CreateRepoAsk), "")
 	fs.StringVar(&visibility, "visibility", "private", "")
 	fs.BoolVar(&opts.NoReview, "no-review", false, "")
+	fs.BoolVar(&opts.AllowDeletions, "allow-deletions", false, "")
 	fs.StringVar(&opts.ReportPath, "report", "", "")
 	fs.IntVar(&timeout, "timeout", int(model.DefaultTimeout/time.Second), "")
 	fs.BoolVar(&opts.Strict, "strict", false, "")

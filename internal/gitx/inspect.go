@@ -25,6 +25,9 @@ type Client interface {
 	Inspector
 	AddAll(ctx context.Context, path string) error
 	Commit(ctx context.Context, path, message string) error
+	// TrackedCount reports how many files the repository tracks, or -1 when
+	// git cannot say.
+	TrackedCount(ctx context.Context, path string) int
 	Push(ctx context.Context, c model.Candidate, timeout time.Duration) error
 }
 
@@ -109,6 +112,20 @@ func (g *Git) StatusLines(ctx context.Context, path string) []string {
 		}
 	}
 	return lines
+}
+
+// TrackedCount returns how many files the repository tracks, or -1 when git
+// cannot say. It is read only when a change removes files, so the extra call
+// costs nothing on the ordinary path.
+func (g *Git) TrackedCount(ctx context.Context, path string) int {
+	out, err := g.run(ctx, path, "ls-files")
+	if err != nil {
+		return -1
+	}
+	if out == "" {
+		return 0
+	}
+	return strings.Count(strings.ReplaceAll(out, "\r\n", "\n"), "\n") + 1
 }
 
 // InProgressOp reports which operation (merge, rebase or cherry-pick) is in progress, or "".

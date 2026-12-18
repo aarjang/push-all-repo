@@ -79,7 +79,7 @@ func Details(r model.Result) string {
 			d = "pushed"
 		}
 		if r.Committed {
-			d += fmt.Sprintf("; committed by tool: %q", r.CommitMessage)
+			d += fmt.Sprintf("; committed by tool: %q%s", r.CommitMessage, deletionNote(r))
 		}
 		if r.Detail != "" {
 			d += "; " + r.Detail
@@ -93,7 +93,7 @@ func Details(r model.Result) string {
 	case model.NotPushed:
 		d := r.Reason.TextWith(r.Detail)
 		if r.Committed {
-			d += fmt.Sprintf("; a local commit was created but not pushed: %q", r.CommitMessage)
+			d += fmt.Sprintf("; a local commit was created but not pushed: %q%s", r.CommitMessage, deletionNote(r))
 		}
 		return d
 	case model.SkippedByUser:
@@ -161,4 +161,16 @@ func pad(s string, w int) string {
 		return s
 	}
 	return s + strings.Repeat(" ", w-n)
+}
+
+// deletionNote names removals in the report, so that a commit the tool made
+// on the user's behalf never hides the destructive part of what it did.
+func deletionNote(r model.Result) string {
+	if r.Deletions == 0 {
+		return ""
+	}
+	if r.Deletions == 1 {
+		return " (1 deletion)"
+	}
+	return fmt.Sprintf(" (%d deletions)", r.Deletions)
 }

@@ -85,3 +85,22 @@ func TestTruncate(t *testing.T) {
 	long := "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
 	require.Len(t, []rune(truncate(long)), MaxNameWidth)
 }
+
+func TestReportNamesDeletionsInACommitTheToolMade(t *testing.T) {
+	r := model.Result{
+		Candidate:     model.Candidate{Name: "beta", AheadCount: 1},
+		Status:        model.Pushed,
+		Committed:     true,
+		CommitMessage: "chore: bulk push",
+		Deletions:     94,
+	}
+	require.Contains(t, Details(r), "(94 deletions)")
+
+	one := r
+	one.Deletions = 1
+	require.Contains(t, Details(one), "(1 deletion)")
+
+	none := r
+	none.Deletions = 0
+	require.NotContains(t, Details(none), "deletion")
+}

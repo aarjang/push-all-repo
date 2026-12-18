@@ -39,6 +39,12 @@ func (NonInteractivePrompter) DirtyDecision(model.Candidate, string) (model.Deci
 	return model.Decision{}, &NeedFlagError{"a decision for uncommitted changes", "--dirty commit|push-only|skip"}
 }
 
+// ConfirmDeletions never consents on its own: with no terminal the run has
+// to be told in so many words that removals are intended.
+func (NonInteractivePrompter) ConfirmDeletions(model.Candidate, model.ChangeSummary) (bool, error) {
+	return false, &NeedFlagError{"a decision for a commit that removes tracked files", "--allow-deletions"}
+}
+
 func (NonInteractivePrompter) CreateRepoOffer(model.Candidate, string, model.Visibility, bool) (model.Decision, error) {
 	return model.Decision{}, &NeedFlagError{"a decision for repositories without a remote", "--create-repo yes|no"}
 }
